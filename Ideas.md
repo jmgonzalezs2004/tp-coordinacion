@@ -10,3 +10,11 @@ Braintorm:
  - Puedo tratar de separar el flujo de datos del flujo de control (Agregar topicos quizas?)
  - Puedo tratar de expandir el handle de mensajes para añadir indicadores de segmentacion por cliente.
  - En vez de tratar de repartir los mensajes de frutas por clientes, linkeo cada input de un cliente a un sum, asi puedo tener mayor control y centralizar esa logica en el sum ( A priori es mala idea porque arranco a leakear abstracciopnes importantes y mezclo logica de entrada que deberia ser del gateway con el sum).
+
+
+ Nota: Segmentacion por clientes
+
+ En el gateway por cada cliente se guarda una instancia, parafraseando, (MessageHandler,Socket). Si quiero implementar logica de segmentacion de clientes, es muy buena idea expandir el MessageHandler para que tenga algun tipo de id y estampe esa id en el proceso de mensajes.
+
+
+
