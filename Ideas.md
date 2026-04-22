@@ -16,5 +16,6 @@ Braintorm:
 
  En el gateway por cada cliente se guarda una instancia, parafraseando, (MessageHandler,Socket). Si quiero implementar logica de segmentacion de clientes, es muy buena idea expandir el MessageHandler para que tenga algun tipo de id y estampe esa id en el proceso de mensajes.
 
-
+Nota: Independencia de las entidades
+ Uno de las metricas que mas valoro va a ser la independencia de cada parte del sistema, referido al input, sum, agregator, tanto e ndependcias de proceso (Para aumentar la paralelizacion y reducir el camino critico al minimo) y tambien referido al diseño del sistema, en cada fase el input debe ser lo mas agnostico posible al anterior y no mezclar responsabilidades, por ejemplo que el sum tenga logica de entrada o manejo de mensajes de clientes directo.
 
