@@ -1,6 +1,7 @@
 import os
 import logging
 import bisect
+import signal
 
 from common import middleware, message_protocol, fruit_item
 
@@ -25,6 +26,13 @@ class AggregationFilter:
         )
         self.tops_by_client = {}
         self.eof_counts_by_client = {}
+
+    def _handle_sigterm(self, signum, frame):
+        logging.info("SIGTERM received, stopping Aggregation consumers...")
+        try:
+            self.input_exchange.stop_consuming()
+        except Exception as e:
+            logging.error(f"Error stopping input_exchange: {e}")
 
     def _process_data(self, client_id, fruit, amount):
         logging.info(f"Processing data message for client {client_id}")
@@ -74,11 +82,23 @@ class AggregationFilter:
     def start(self):
         self.input_exchange.start_consuming(self.process_messsage)
 
+    def close(self):
+        for resource in [self.input_exchange, self.output_queue]:
+            if resource:
+                try:
+                    resource.close()
+                except Exception as e:
+                    logging.error(f"Error closing resource: {e}")
+
 
 def main():
     logging.basicConfig(level=logging.INFO)
     aggregation_filter = AggregationFilter()
-    aggregation_filter.start()
+    signal.signal(signal.SIGTERM, aggregation_filter._handle_sigterm)
+    try:
+        aggregation_filter.start()
+    finally:
+        aggregation_filter.close()
     return 0
 
 
