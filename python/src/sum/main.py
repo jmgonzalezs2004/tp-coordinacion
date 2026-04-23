@@ -36,8 +36,9 @@ class SumFilter:
                 fruit, fruit_item.FruitItem(fruit, 0)
             ) + fruit_item.FruitItem(fruit, int(amount))
 
-    def _get_aggregator_index(self, fruit: str) -> int:
-        hash_val = int(hashlib.md5(fruit.encode('utf-8')).hexdigest(), 16)
+    def _get_aggregator_index(self, fruit: str, client_id: str) -> int:
+        key = f"{fruit}:{client_id}"
+        hash_val = int(hashlib.md5(key.encode('utf-8')).hexdigest(), 16)
         return hash_val % AGGREGATION_AMOUNT
 
     def _process_eof(self, client_id):
@@ -52,7 +53,7 @@ class SumFilter:
             fruit = final_fruit_item.fruit
             amount = final_fruit_item.amount
             
-            aggregator_index = self._get_aggregator_index(fruit)
+            aggregator_index = self._get_aggregator_index(fruit, client_id)
             data_output_exchange = self.control_output_exchanges[aggregator_index]
             
             data_output_exchange.send(
@@ -78,9 +79,17 @@ class SumFilter:
         ack()
 
     def process_control_message(self, message, ack, nack):
+        import time
         fields = message_protocol.internal.deserialize(message)
         client_id = fields[0]
-        logging.info(f"Received EOF from control exchange for client {client_id}")
+        logging.info(f"Received EOF from control exchange for client {client_id}. Waiting 1s for trailing data...")
+        
+        # Esto "soluciona" el problema de que lleguen los mensajes de control antes que los datos,
+        # No es robusto, pero temporalmente sirve. La solucion mas sencilla que arreglaria todo de raiz seria 
+        # Que el Gateway haga broadcast de los EOF y listo, nos aseguramos que no paso por las propiedades del channel de rabbit
+        
+        time.sleep(1)
+        
         self._process_eof(client_id)
         ack()
 
