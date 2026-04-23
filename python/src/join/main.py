@@ -22,11 +22,31 @@ class JoinFilter:
         self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
             MOM_HOST, OUTPUT_QUEUE
         )
+        self.partial_tops_by_client = {}
+        self.eof_counts_by_client = {}
 
     def process_messsage(self, message, ack, nack):
-        logging.info("Received top")
-        fruit_top = message_protocol.internal.deserialize(message)
-        self.output_queue.send(message_protocol.internal.serialize(fruit_top))
+        logging.info("Received partial top")
+        fields = message_protocol.internal.deserialize(message)
+        client_id, partial_top = fields[0], fields[1]
+        
+        if client_id not in self.partial_tops_by_client:
+            self.partial_tops_by_client[client_id] = []
+            
+        self.partial_tops_by_client[client_id].extend(partial_top)
+        self.eof_counts_by_client[client_id] = self.eof_counts_by_client.get(client_id, 0) + 1
+        
+        if self.eof_counts_by_client[client_id] == AGGREGATION_AMOUNT:
+            logging.info(f"Received all partial tops for client {client_id}. Emitting final top...")
+            
+            mega_list = self.partial_tops_by_client.pop(client_id)
+            self.eof_counts_by_client.pop(client_id)
+            
+            mega_list.sort(key=lambda x: x[1], reverse=True)
+            final_top = mega_list[:TOP_SIZE]
+            
+            self.output_queue.send(message_protocol.internal.serialize([client_id, final_top]))
+        
         ack()
 
     def start(self):
