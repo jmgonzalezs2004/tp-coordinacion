@@ -37,3 +37,10 @@ Actualmente el Agregator da por teminado su trabajo cuando recibe un EOF, el pro
 LA IDEA MAS SIMPLE:
 
  AHORA MISMO SE CORTA EL AGREGATOR POR UN SOLO EOF, puedo hacer que EL EOF se BROADCASTEE A TODOS LOS AGREGATORS, LOS AGREGATORS SABEN CUANTOS SUMS HAY, TAL QUE EN CADA EOF SE AGREGA UN +1, si llega a n, cortan ejucicion, misma logica para el join. ESTO FUNCIONA PARA ASUMIMOS QUE NO HAY ERRORES DE RED NI DUPLICADOS Y EL ORDEN DE LOS EOF ES ARBITRARIO (Creo)
+
+
+ # PROBLEMAS A RESOLVER AUN
+Maenjo de EOF PARA Multiples clientes
+Manejo de SIGTERM para Join sum y agregator
+
+
