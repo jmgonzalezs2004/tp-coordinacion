@@ -31,4 +31,9 @@ Nota: Independencia de las entidades
 
 Sincronizacion EOF Sum - Agregator - Join:
 
-Actualmente el Agregator da por teminado su trabajo cuando recibe un EOF, el problema es que cuando haya muchos sum no se puede dar por terminado por recibir solo el EOF de uno solo de los agregator, aca se pueden rescatar ideas como la de flujo de control vs flujo de datos o tambien usar de informacion las variables de entorno que indican de manera confiable la cantidad de sums que va ahaber, si asumimos que el envio de EOF  es global, se puede esprar a contar n EOF, por n sums, deberia generalizarse para cualquier cantidad de agregators y sums, y en caso de que el join lo necesite, puede usar la misma logica para los agregators
+Actualmente el Agregator da por teminado su trabajo cuando recibe un EOF, el problema es que cuando haya muchos sum no se puede dar por terminado por recibir solo el EOF de uno solo de los agregator, aca se pueden rescatar ideas como la de flujo de control vs flujo de datos o tambien usar de informacion las variables de entorno que indican de manera confiable la cantidad de sums que va ahaber, si asumimos que el envio de EOF  es global, se puede esprar a contar n EOF, por n sums, deberia generalizarse para cualquier cantidad de agregators y sums, y en caso de que el join lo necesite, puede usar la misma logica para los agregators|
+
+
+LA IDEA MAS SIMPLE:
+
+ AHORA MISMO SE CORTA EL AGREGATOR POR UN SOLO EOF, puedo hacer que EL EOF se BROADCASTEE A TODOS LOS AGREGATORS, LOS AGREGATORS SABEN CUANTOS SUMS HAY, TAL QUE EN CADA EOF SE AGREGA UN +1, si llega a n, cortan ejucicion, misma logica para el join. ESTO FUNCIONA PARA ASUMIMOS QUE NO HAY ERRORES DE RED NI DUPLICADOS Y EL ORDEN DE LOS EOF ES ARBITRARIO (Creo)
