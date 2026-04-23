@@ -1,5 +1,6 @@
 import os
 import logging
+import signal
 
 from common import middleware, message_protocol, fruit_item
 
@@ -24,6 +25,13 @@ class JoinFilter:
         )
         self.partial_tops_by_client = {}
         self.eof_counts_by_client = {}
+
+    def _handle_sigterm(self, signum, frame):
+        logging.info("SIGTERM received, stopping Join consumers...")
+        try:
+            self.input_queue.stop_consuming()
+        except Exception as e:
+            logging.error(f"Error stopping input_queue: {e}")
 
     def process_messsage(self, message, ack, nack):
         logging.info("Received partial top")
@@ -52,11 +60,23 @@ class JoinFilter:
     def start(self):
         self.input_queue.start_consuming(self.process_messsage)
 
+    def close(self):
+        for resource in [self.input_queue, self.output_queue]:
+            if resource:
+                try:
+                    resource.close()
+                except Exception as e:
+                    logging.error(f"Error closing resource: {e}")
+
 
 def main():
     logging.basicConfig(level=logging.INFO)
     join_filter = JoinFilter()
-    join_filter.start()
+    signal.signal(signal.SIGTERM, join_filter._handle_sigterm)
+    try:
+        join_filter.start()
+    finally:
+        join_filter.close()
 
     return 0
 
