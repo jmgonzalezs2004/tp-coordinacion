@@ -2,6 +2,7 @@ import os
 import logging
 import threading
 import hashlib
+import signal
 
 from common import middleware, message_protocol, fruit_item
 
@@ -25,6 +26,22 @@ class SumFilter:
         self.state_by_client = {}
         self.control_output_exchanges = []
         self.lock = threading.Lock()
+        self.shutdown_event = threading.Event()
+        self.control_receiver = None
+        self.control_thread = None
+
+    def _handle_sigterm(self, signum, frame):
+        logging.info("SIGTERM received, stopping Sum consumers...")
+        self.shutdown_event.set()
+        try:
+            self.input_queue.stop_consuming()
+        except Exception as e:
+            logging.error(f"Error stopping input_queue: {e}")
+        try:
+            if self.control_receiver:
+                self.control_receiver.stop_consuming()
+        except Exception as e:
+            logging.error(f"Error stopping control_receiver: {e}")
 
     def _process_data(self, client_id, fruit, amount):
         logging.info(f"Process data for client {client_id}")
@@ -100,21 +117,34 @@ class SumFilter:
             )
             self.control_output_exchanges.append(data_output_exchange)
 
-        control_receiver = middleware.MessageMiddlewareExchangeRabbitMQ(
+        self.control_receiver = middleware.MessageMiddlewareExchangeRabbitMQ(
             MOM_HOST, SUM_CONTROL_EXCHANGE, ["control"]
         )
-        control_receiver.start_consuming(self.process_control_message)
+        self.control_receiver.start_consuming(self.process_control_message)
 
     def start(self):
-        control_thread = threading.Thread(target=self.start_control_worker)
-        control_thread.start()
+        self.control_thread = threading.Thread(target=self.start_control_worker)
+        self.control_thread.start()
         
         self.input_queue.start_consuming(self.process_data_messsage)
+        self.control_thread.join()
+
+    def close(self):
+        for resource in [self.input_queue, self.control_sender, self.control_receiver] + self.control_output_exchanges:
+            if resource:
+                try:
+                    resource.close()
+                except Exception as e:
+                    logging.error(f"Error closing resource: {e}")
 
 def main():
     logging.basicConfig(level=logging.INFO)
     sum_filter = SumFilter()
-    sum_filter.start()
+    signal.signal(signal.SIGTERM, sum_filter._handle_sigterm)
+    try:
+        sum_filter.start()
+    finally:
+        sum_filter.close()
     return 0
 
 
