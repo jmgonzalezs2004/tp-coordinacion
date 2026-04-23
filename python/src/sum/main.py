@@ -1,6 +1,7 @@
 import os
 import logging
 import threading
+import hashlib
 
 from common import middleware, message_protocol, fruit_item
 
@@ -32,15 +33,24 @@ class SumFilter:
             fruit, fruit_item.FruitItem(fruit, 0)
         ) + fruit_item.FruitItem(fruit, int(amount))
 
+    def _get_aggregator_index(self, fruit: str) -> int:
+        hash_val = int(hashlib.md5(fruit.encode('utf-8')).hexdigest(), 16)
+        return hash_val % AGGREGATION_AMOUNT
+
     def _process_eof(self):
-        logging.info(f"Broadcasting data messages")
+        logging.info(f"Sending data messages by hash")
         for final_fruit_item in self.amount_by_fruit.values():
-            for data_output_exchange in self.data_output_exchanges:
-                data_output_exchange.send(
-                    message_protocol.internal.serialize(
-                        [final_fruit_item.fruit, final_fruit_item.amount]
-                    )
+            fruit = final_fruit_item.fruit
+            amount = final_fruit_item.amount
+            
+            aggregator_index = self._get_aggregator_index(fruit)
+            data_output_exchange = self.data_output_exchanges[aggregator_index]
+            
+            data_output_exchange.send(
+                message_protocol.internal.serialize(
+                    [fruit, amount]
                 )
+            )
 
         logging.info(f"Broadcasting EOF message")
         for data_output_exchange in self.data_output_exchanges:

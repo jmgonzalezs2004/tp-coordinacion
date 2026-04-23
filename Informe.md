@@ -1,0 +1,1 @@
+Empiezo implementando la logica de separacion de frutas por agregators, implemento un hash para cada fruta usando el algritmo md5 (Es muy barato de procesar). Con eso decido a que agregator enviar cada fruta. El hash deberia ser igual para cualquier instancia de sum, PARA TESTEAR
