@@ -25,11 +25,14 @@ class SumFilter:
                 MOM_HOST, AGGREGATION_PREFIX, [f"{AGGREGATION_PREFIX}_{i}"]
             )
             self.data_output_exchanges.append(data_output_exchange)
-        self.amount_by_fruit = {}
+        self.state_by_client = {}
 
-    def _process_data(self, fruit, amount):
-        logging.info(f"Process data")
-        self.amount_by_fruit[fruit] = self.amount_by_fruit.get(
+    def _process_data(self, client_id, fruit, amount):
+        logging.info(f"Process data for client {client_id}")
+        if client_id not in self.state_by_client:
+            self.state_by_client[client_id] = {}
+            
+        self.state_by_client[client_id][fruit] = self.state_by_client[client_id].get(
             fruit, fruit_item.FruitItem(fruit, 0)
         ) + fruit_item.FruitItem(fruit, int(amount))
 
@@ -37,9 +40,14 @@ class SumFilter:
         hash_val = int(hashlib.md5(fruit.encode('utf-8')).hexdigest(), 16)
         return hash_val % AGGREGATION_AMOUNT
 
-    def _process_eof(self):
-        logging.info(f"Sending data messages by hash")
-        for final_fruit_item in self.amount_by_fruit.values():
+    def _process_eof(self, client_id):
+        if client_id not in self.state_by_client:
+            return
+
+        logging.info(f"Sending data messages by hash for client {client_id}")
+        client_data = self.state_by_client.pop(client_id)
+        
+        for final_fruit_item in client_data.values():
             fruit = final_fruit_item.fruit
             amount = final_fruit_item.amount
             
@@ -48,21 +56,23 @@ class SumFilter:
             
             data_output_exchange.send(
                 message_protocol.internal.serialize(
-                    [fruit, amount]
+                    [client_id, fruit, amount]
                 )
             )
 
-        logging.info(f"Broadcasting EOF message")
+        logging.info(f"Broadcasting EOF message for client {client_id}")
         for data_output_exchange in self.data_output_exchanges:
-            data_output_exchange.send(message_protocol.internal.serialize([]))
+            data_output_exchange.send(message_protocol.internal.serialize([client_id]))
 
 
     def process_data_messsage(self, message, ack, nack):
         fields = message_protocol.internal.deserialize(message)
-        if len(fields) == 2:
-            self._process_data(*fields)
-        else:
-            self._process_eof(*fields)
+        if len(fields) == 3:
+            client_id, fruit, amount = fields
+            self._process_data(client_id, fruit, amount)
+        elif len(fields) == 1:
+            client_id = fields[0]
+            self._process_eof(client_id)
         ack()
 
     def start(self):
