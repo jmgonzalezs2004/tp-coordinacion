@@ -19,40 +19,41 @@ class SumFilter:
         self.input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
             MOM_HOST, INPUT_QUEUE
         )
-        self.data_output_exchanges = []
-        for i in range(AGGREGATION_AMOUNT):
-            data_output_exchange = middleware.MessageMiddlewareExchangeRabbitMQ(
-                MOM_HOST, AGGREGATION_PREFIX, [f"{AGGREGATION_PREFIX}_{i}"]
-            )
-            self.data_output_exchanges.append(data_output_exchange)
+        self.control_sender = middleware.MessageMiddlewareExchangeRabbitMQ(
+            MOM_HOST, SUM_CONTROL_EXCHANGE, ["control"]
+        )
         self.state_by_client = {}
+        self.control_output_exchanges = []
+        self.lock = threading.Lock()
 
     def _process_data(self, client_id, fruit, amount):
         logging.info(f"Process data for client {client_id}")
-        if client_id not in self.state_by_client:
-            self.state_by_client[client_id] = {}
-            
-        self.state_by_client[client_id][fruit] = self.state_by_client[client_id].get(
-            fruit, fruit_item.FruitItem(fruit, 0)
-        ) + fruit_item.FruitItem(fruit, int(amount))
+        with self.lock:
+            if client_id not in self.state_by_client:
+                self.state_by_client[client_id] = {}
+                
+            self.state_by_client[client_id][fruit] = self.state_by_client[client_id].get(
+                fruit, fruit_item.FruitItem(fruit, 0)
+            ) + fruit_item.FruitItem(fruit, int(amount))
 
     def _get_aggregator_index(self, fruit: str) -> int:
         hash_val = int(hashlib.md5(fruit.encode('utf-8')).hexdigest(), 16)
         return hash_val % AGGREGATION_AMOUNT
 
     def _process_eof(self, client_id):
-        if client_id not in self.state_by_client:
-            return
+        with self.lock:
+            if client_id not in self.state_by_client:
+                return
+            client_data = self.state_by_client.pop(client_id)
 
         logging.info(f"Sending data messages by hash for client {client_id}")
-        client_data = self.state_by_client.pop(client_id)
         
         for final_fruit_item in client_data.values():
             fruit = final_fruit_item.fruit
             amount = final_fruit_item.amount
             
             aggregator_index = self._get_aggregator_index(fruit)
-            data_output_exchange = self.data_output_exchanges[aggregator_index]
+            data_output_exchange = self.control_output_exchanges[aggregator_index]
             
             data_output_exchange.send(
                 message_protocol.internal.serialize(
@@ -60,8 +61,8 @@ class SumFilter:
                 )
             )
 
-        logging.info(f"Broadcasting EOF message for client {client_id}")
-        for data_output_exchange in self.data_output_exchanges:
+        logging.info(f"Broadcasting EOF message for client {client_id} to Aggregators")
+        for data_output_exchange in self.control_output_exchanges:
             data_output_exchange.send(message_protocol.internal.serialize([client_id]))
 
 
@@ -72,10 +73,33 @@ class SumFilter:
             self._process_data(client_id, fruit, amount)
         elif len(fields) == 1:
             client_id = fields[0]
-            self._process_eof(client_id)
+            logging.info(f"Received EOF from queue. Broadcasting to control exchange for client {client_id}")
+            self.control_sender.send(message_protocol.internal.serialize([client_id]))
         ack()
 
+    def process_control_message(self, message, ack, nack):
+        fields = message_protocol.internal.deserialize(message)
+        client_id = fields[0]
+        logging.info(f"Received EOF from control exchange for client {client_id}")
+        self._process_eof(client_id)
+        ack()
+
+    def start_control_worker(self):
+        for i in range(AGGREGATION_AMOUNT):
+            data_output_exchange = middleware.MessageMiddlewareExchangeRabbitMQ(
+                MOM_HOST, AGGREGATION_PREFIX, [f"{AGGREGATION_PREFIX}_{i}"]
+            )
+            self.control_output_exchanges.append(data_output_exchange)
+
+        control_receiver = middleware.MessageMiddlewareExchangeRabbitMQ(
+            MOM_HOST, SUM_CONTROL_EXCHANGE, ["control"]
+        )
+        control_receiver.start_consuming(self.process_control_message)
+
     def start(self):
+        control_thread = threading.Thread(target=self.start_control_worker)
+        control_thread.start()
+        
         self.input_queue.start_consuming(self.process_data_messsage)
 
 def main():
